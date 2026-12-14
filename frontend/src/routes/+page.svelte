@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import LoginPage from '#lib/components/login-page.svelte';
 	import { ApiClient, HttpError, REFRESH_TOKEN_KEY } from '#lib/api/client.js';
-	import { createDesktopClient, saveDesktopBackup } from '#lib/api/desktop-startup.js';
+	import { createDesktopClient, desktopBridgeFromWindow, saveDesktopBackup } from '#lib/api/desktop-startup.js';
 	import { portfolioApi } from '#lib/api/portfolio-api.js';
 	import { loadPortfolioState, type PortfolioState } from '#lib/logic/portfolio-state.js';
 	import PortfolioApp from '#lib/components/portfolio-app.svelte';
@@ -249,8 +249,8 @@
 	onMount(() => {
 		let active = true;
 		if (desktopBuild) {
-			const bridge = (window as Window & { __stocksDesktop?: unknown }).__stocksDesktop;
-			void createDesktopClient(window.location.origin, bridge).then(desktopClient => {
+			const bridge = desktopBridgeFromWindow(window);
+			void createDesktopClient(window.location.href, bridge).then(desktopClient => {
 				if (!active) return;
 				desktopBridge = bridge;
 				client = desktopClient;

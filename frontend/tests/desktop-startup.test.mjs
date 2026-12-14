@@ -8,7 +8,7 @@ const dataUrl = code => `data:text/javascript;base64,${Buffer.from(code).toStrin
 const clientSource = await readFile(new URL('../src/lib/api/client.ts', import.meta.url), 'utf8');
 const startupSource = await readFile(new URL('../src/lib/api/desktop-startup.ts', import.meta.url), 'utf8');
 const startup = compile(startupSource).replace('./client.js', dataUrl(compile(clientSource)));
-const { desktopCapability, createDesktopClient, saveDesktopBackup } = await import(dataUrl(startup));
+const { desktopCapability, createDesktopClient, desktopBridgeFromWindow, saveDesktopBackup } = await import(dataUrl(startup));
 
 test('desktop startup obtains capability through the native bridge and uses it only in request headers', async () => {
 	const capability = 'ab'.repeat(32), calls = [];
@@ -22,7 +22,7 @@ test('desktop startup obtains capability through the native bridge and uses it o
 	assert.equal(bridgeCalls, 1);
 	assert.equal(calls.length, 0);
 	assert.deepEqual(await client.request('/getprofiles'), [{ name: 'local', default: true }]);
-	assert.equal(calls[0][0], '/getprofiles');
+	assert.equal(calls[0][0], '/api/getprofiles');
 	assert.equal(calls[0][1].headers.get('X-Desktop-Capability'), capability);
 	assert.equal(calls[0][1].headers.get('Authorization'), null);
 });
@@ -30,10 +30,22 @@ test('desktop startup obtains capability through the native bridge and uses it o
 test('desktop startup rejects untrusted origins before invoking the bridge', async () => {
 	let bridgeCalls = 0;
 	const bridge = { async getCapability() { bridgeCalls++; return 'ab'.repeat(32); } };
-	for (const origin of ['null', 'https://127.0.0.1:4567', 'http://localhost:4567', 'http://127.0.0.1', 'http://evil.example:4567', 'http://127.0.0.1:4567/path']) {
+	for (const origin of ['null', 'https://127.0.0.1:4567', 'http://localhost:4567', 'http://127.0.0.1', 'http://evil.example:4567', 'wails://evil/']) {
 		await assert.rejects(desktopCapability(origin, bridge), /Invalid desktop origin/);
 	}
 	assert.equal(bridgeCalls, 0);
+});
+
+test('Wails bridge adapts native methods and supports only its known application origins', async () => {
+	const capability = 'ab'.repeat(32), calls = [];
+	const bridge = desktopBridgeFromWindow({ go: { main: { DesktopBridge: {
+		GetCapability: async () => capability,
+		SaveBackup: async (name, value) => { calls.push([name, value]); return 'saved'; }
+	} } } });
+	for (const origin of ['wails://wails/', 'http://wails.localhost/']) assert.equal(await desktopCapability(origin, bridge), capability);
+	assert.equal(await saveDesktopBackup(bridge, '{}'), 'saved');
+	assert.deepEqual(calls, [['snapshot.json', '{}']]);
+	assert.equal(desktopBridgeFromWindow({}), undefined);
 });
 
 test('desktop startup fails closed on a missing, failing or invalid bridge', async () => {
