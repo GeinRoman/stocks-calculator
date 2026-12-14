@@ -17,6 +17,44 @@ function store() {
 	return { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key) };
 }
 
+test('desktop requests use only the launch capability without token exchange or storage', async () => {
+	const capability = 'ab'.repeat(32), calls = [];
+	const client = new ApiClient({ mode: 'desktop', capability, fetch: async (url, init) => {
+		calls.push([url, init]);
+		return url === '/getprofiles' ? json([{ name: 'local', default: true }]) : new Response(null, { status: 200 });
+	} });
+	assert.deepEqual(await portfolioApi(client).profiles.list(), [{ name: 'local', default: true }]);
+	await portfolioApi(client).profiles.create({ name: 'other', default: false });
+	assert.deepEqual(calls.map(([url]) => url), ['/getprofiles', '/createprofile']);
+	for (const [, init] of calls) {
+		assert.equal(init.headers.get('X-Desktop-Capability'), capability);
+		assert.equal(init.headers.get('Authorization'), null);
+		assert.equal(init.redirect, 'error');
+		assert.equal(init.credentials, 'omit');
+		assert.equal(init.cache, 'no-store');
+	}
+	await assert.rejects(client.refresh(), /unavailable/);
+	await assert.rejects(client.authenticate('/login', 'user', 'pass'), /unavailable/);
+	assert.throws(() => client.logout(), /unavailable/);
+	assert.equal(calls.length, 2);
+});
+
+test('desktop API failures never refresh or retry and unsafe destinations are rejected', async () => {
+	let calls = 0;
+	const capability = 'ab'.repeat(32);
+	const client = new ApiClient({ mode: 'desktop', capability, fetch: async () => { calls++; return new Response('denied', { status: 401 }); } });
+	await assert.rejects(client.request('/getall'), error => error instanceof HttpError && error.status === 401);
+	assert.equal(calls, 1);
+	for (const path of ['//evil.example', '/\\evil.example', '/\n/evil.example', 'https://evil.example/']) {
+		await assert.rejects(client.request(path), /Invalid desktop API path/);
+	}
+	assert.equal(calls, 1);
+	for (const baseUrl of ['https://evil.example', '//evil.example', '/api/../../outside', '/\\evil']) {
+		assert.throws(() => new ApiClient({ mode: 'desktop', capability, baseUrl }), /Invalid desktop/);
+	}
+	assert.throws(() => new ApiClient({ mode: 'desktop', capability: 'short' }), /Invalid desktop/);
+});
+
 test('snapshot download uses authenticated raw JSON without changing large IDs', async () => {
 	const storage = store(); storage.setItem(REFRESH_TOKEN_KEY, 'refresh');
 	const raw = '{"version":1,"id":9007199254740993}';

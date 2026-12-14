@@ -19,16 +19,16 @@ export class SessionExpiredError extends Error {
 type RequestOptions = { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: unknown; signal?: AbortSignal };
 type ClientOptions = {
 	baseUrl?: string;
-	storage: TokenStorage;
 	fetch?: typeof fetch;
 	onSessionExpired?: () => void;
 	now?: () => number;
-};
+} & ({ mode?: 'web'; storage: TokenStorage } | { mode: 'desktop'; capability: string });
 
 // One client instance belongs to one browser session; do not share it between SSR requests.
 export class ApiClient {
 	private readonly baseUrl: string;
-	private readonly storage: TokenStorage;
+	private readonly storage: TokenStorage | undefined;
+	private readonly desktopCapability: string | undefined;
 	private readonly fetcher: typeof fetch;
 	private readonly onSessionExpired?: () => void;
 	private readonly now: () => number;
@@ -38,7 +38,12 @@ export class ApiClient {
 
 	constructor(options: ClientOptions) {
 		this.baseUrl = (options.baseUrl ?? '').replace(/\/$/, '');
-		this.storage = options.storage;
+		if (options.mode === 'desktop') {
+			if (!/^[0-9a-f]{64}$/.test(options.capability) || !/^(?:\/[a-zA-Z0-9_-]+)*$/.test(this.baseUrl)) throw new Error('Invalid desktop client configuration');
+			this.desktopCapability = options.capability;
+		} else {
+			this.storage = options.storage;
+		}
 		this.fetcher = options.fetch ?? globalThis.fetch.bind(globalThis);
 		this.onSessionExpired = options.onSessionExpired;
 		this.now = options.now ?? Date.now;
@@ -46,10 +51,15 @@ export class ApiClient {
 
 	private async send(path: string, options: RequestOptions, token?: string): Promise<Response> {
 		const headers = new Headers();
+		if (this.desktopCapability) {
+			if (!path.startsWith('/') || path.startsWith('//') || /[\x00-\x20\x7f\\]/.test(path)) throw new Error('Invalid desktop API path');
+			headers.set('X-Desktop-Capability', this.desktopCapability);
+		}
 		if (token) headers.set('Authorization', `Bearer ${token}`);
 		if (options.body !== undefined) headers.set('Content-Type', 'application/json');
 		return this.fetcher(`${this.baseUrl}${path}`, {
 			method: options.method ?? 'GET', headers, signal: options.signal,
+			...(this.desktopCapability ? { redirect: 'error' as const, credentials: 'omit' as const, cache: 'no-store' as const } : {}),
 			body: options.body === undefined ? undefined : JSON.stringify(options.body)
 		});
 	}
@@ -64,13 +74,14 @@ export class ApiClient {
 	}
 
 	async authenticate(path: '/login' | '/createuser', user: string, pass: string): Promise<AuthResponse> {
+		if (this.desktopCapability) throw new Error('Authentication is unavailable in desktop mode');
 		const generation = this.generation;
 		const response = await this.send(path, { method: 'POST', body: { user, pass } });
 		await this.ensureOk(response);
 		const data = await response.json() as AuthResponse;
 		if (!this.validToken(data?.token) || typeof data.ref_token !== 'string' || !data.ref_token || !Array.isArray(data.profiles)) throw new Error('Invalid authentication response');
 		if (generation !== this.generation) throw new SessionExpiredError();
-		this.storage.setItem(REFRESH_TOKEN_KEY, data.ref_token);
+		this.storage!.setItem(REFRESH_TOKEN_KEY, data.ref_token);
 		this.generation++;
 		this.refreshPromise = null;
 		this.token = { ...data.token };
@@ -78,10 +89,11 @@ export class ApiClient {
 	}
 
 	logout(): void {
+		if (this.desktopCapability) throw new Error('Logout is unavailable in desktop mode');
 		this.generation++;
 		this.token = null;
 		this.refreshPromise = null;
-		this.storage.removeItem(REFRESH_TOKEN_KEY);
+		this.storage!.removeItem(REFRESH_TOKEN_KEY);
 	}
 
 	private expire(generation: number): void {
@@ -89,15 +101,16 @@ export class ApiClient {
 		this.generation++;
 		this.token = null;
 		this.refreshPromise = null;
-		try { this.storage.removeItem(REFRESH_TOKEN_KEY); } finally { this.onSessionExpired?.(); }
+		try { this.storage!.removeItem(REFRESH_TOKEN_KEY); } finally { this.onSessionExpired?.(); }
 	}
 
 	async refresh(): Promise<void> {
+		if (this.desktopCapability) throw new Error('Token refresh is unavailable in desktop mode');
 		if (this.refreshPromise) return this.refreshPromise;
 		const generation = this.generation;
 		const promise = (async () => {
 			try {
-				const refreshToken = this.storage.getItem(REFRESH_TOKEN_KEY);
+				const refreshToken = this.storage!.getItem(REFRESH_TOKEN_KEY);
 				if (!refreshToken) throw new SessionExpiredError();
 				const response = await this.send('/reftoken', { method: 'POST', body: refreshToken });
 				await this.ensureOk(response);
@@ -115,6 +128,11 @@ export class ApiClient {
 	}
 
 	async requestText(path: string, options: RequestOptions = {}): Promise<string> {
+		if (this.desktopCapability) {
+			const response = await this.send(path, options);
+			await this.ensureOk(response);
+			return response.text();
+		}
 		if (!this.token || !this.validToken(this.token)) await this.refresh();
 		const generation = this.generation;
 		const usedToken = this.token!.access_token;
