@@ -66,3 +66,12 @@ intentionally remove the database; deleting the data directory does.
 The webview and platform file dialogs depend on the installed operating system.
 The application has not been packaged as a platform installer; copying the
 executable alone does not install its system webview dependencies.
+
+## Desktop smoke test
+
+On each supported OS, start the built executable and create a profile. Close
+and reopen the app to check persistence. Export a backup, rename the profile,
+then restore the file and confirm the original profile name returns. Cancel an
+additional restore and check it does not change the portfolio. Close the window
+and check that the application process exits. Use disposable test data for this
+check: restoring a backup replaces the current local portfolio.
