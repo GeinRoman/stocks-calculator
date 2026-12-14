@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/url"
 	"path/filepath"
+	"strings"
 
 	_ "modernc.org/sqlite"
 )
@@ -21,7 +22,12 @@ func Open(ctx context.Context, path string) (*sql.DB, error) {
 	if err != nil {
 		return nil, fmt.Errorf("resolve sqlite database path: %w", err)
 	}
-	u := url.URL{Scheme: "file", Path: filepath.ToSlash(absolute)}
+	filePath := filepath.ToSlash(absolute)
+	// A Windows drive path needs a leading slash to form file:///C:/....
+	if !strings.HasPrefix(filePath, "/") {
+		filePath = "/" + filePath
+	}
+	u := url.URL{Scheme: "file", Path: filePath}
 	query := u.Query()
 	query.Add("_pragma", "foreign_keys(1)")
 	query.Add("_pragma", "busy_timeout(5000)")
