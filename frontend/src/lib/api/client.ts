@@ -16,7 +16,8 @@ export class SessionExpiredError extends Error {
 	constructor() { super('Session expired'); this.name = 'SessionExpiredError'; }
 }
 
-type RequestOptions = { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: unknown; signal?: AbortSignal };
+type RequestOptions = { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; signal?: AbortSignal } &
+	({ body?: unknown; rawJson?: never } | { body?: never; rawJson: string });
 type ClientOptions = {
 	baseUrl?: string;
 	fetch?: typeof fetch;
@@ -56,11 +57,11 @@ export class ApiClient {
 			headers.set('X-Desktop-Capability', this.desktopCapability);
 		}
 		if (token) headers.set('Authorization', `Bearer ${token}`);
-		if (options.body !== undefined) headers.set('Content-Type', 'application/json');
+		if (options.body !== undefined || options.rawJson !== undefined) headers.set('Content-Type', 'application/json');
 		return this.fetcher(`${this.baseUrl}${path}`, {
 			method: options.method ?? 'GET', headers, signal: options.signal,
 			...(this.desktopCapability ? { redirect: 'error' as const, credentials: 'omit' as const, cache: 'no-store' as const } : {}),
-			body: options.body === undefined ? undefined : JSON.stringify(options.body)
+			body: options.rawJson !== undefined ? options.rawJson : options.body === undefined ? undefined : JSON.stringify(options.body)
 		});
 	}
 
@@ -151,5 +152,10 @@ export class ApiClient {
 	async request<T>(path: string, options: RequestOptions = {}): Promise<T> {
 		const text = await this.requestText(path, options);
 		return (text ? JSON.parse(text) : undefined) as T;
+	}
+
+	// Snapshot files contain 64-bit IDs that JavaScript numbers cannot always represent.
+	async requestRawJSON(path: string, rawJson: string): Promise<void> {
+		await this.requestText(path, { method: 'POST', rawJson });
 	}
 }

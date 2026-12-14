@@ -40,7 +40,7 @@
 		onrename: (profile: Profile, name: string) => Promise<void>;
 		onsaveweights: (kind: 'stock' | 'bond' | 'crypto', weights: GroupWeight[]) => Promise<void>;
 		loadHistory: (kind: HistoryKind, profileId: string, cursor?: HistoryCursor) => Promise<{ items: HistoryTransaction[] }>;
-		loadCoupons: (code: string) => Promise<CouponSchedule>; downloadSnapshot: () => Promise<void>; installSnapshot: (snapshot: unknown) => Promise<boolean>;
+		loadCoupons: (code: string) => Promise<CouponSchedule>; downloadSnapshot: () => Promise<void>; installSnapshot: (snapshot: string) => Promise<boolean>;
 		findStocks: (query: string) => Promise<StockSearchResult[]>; saveStocks: (draft: DraftGroup[]) => Promise<void>;
 		findBonds: (query: string) => Promise<BondSearchResult[]>; saveBonds: (draft: DraftBondGroup[]) => Promise<void>;
 		saveCrypto: (commands: CryptoCommand[]) => Promise<void>;

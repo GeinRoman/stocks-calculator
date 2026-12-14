@@ -14,12 +14,12 @@
 		ondelete: (profile: Profile) => Promise<void>;
 		onrename: (profile: Profile, name: string) => Promise<void>;
 		downloadSnapshot: () => Promise<void>;
-		installSnapshot: (snapshot: unknown) => Promise<boolean>;
+		installSnapshot: (snapshot: string) => Promise<boolean>;
 	} = $props();
 	let open = $state(false), mode = $state<'list' | 'create' | 'rename' | 'switch' | 'delete'>('list');
 	let selected = $state<Profile | null>(null), name = $state(''), error = $state(''), notice = $state('');
 	let downloading = $state(false), downloadError = $state('');
-	let snapshot = $state<unknown>(null), snapshotName = $state(''), snapshotError = $state(''), snapshotNotice = $state(''), reading = $state(false);
+	let snapshot = $state<string | null>(null), snapshotName = $state(''), snapshotError = $state(''), snapshotNotice = $state(''), reading = $state(false);
 	async function selectSnapshot(event: Event) {
 		const input = event.currentTarget as HTMLInputElement;
 		const file = input.files?.[0];
@@ -29,9 +29,10 @@
 		if (file.size > 32 * 1024 * 1024) { snapshotError = 'Размер файла не должен превышать 32 МиБ.'; return; }
 		reading = true;
 		try {
-			const value: unknown = JSON.parse(await file.text());
+			const raw = await file.text();
+			const value: unknown = JSON.parse(raw);
 			if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error();
-			snapshot = value; snapshotName = file.name;
+			snapshot = raw; snapshotName = file.name;
 		} catch { snapshotError = 'Не удалось прочитать JSON-файл резервной копии.'; }
 		finally { reading = false; }
 	}

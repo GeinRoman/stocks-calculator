@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import LoginPage from '#lib/components/login-page.svelte';
 	import { ApiClient, HttpError, REFRESH_TOKEN_KEY } from '#lib/api/client.js';
-	import { createDesktopClient } from '#lib/api/desktop-startup.js';
+	import { createDesktopClient, saveDesktopBackup } from '#lib/api/desktop-startup.js';
 	import { portfolioApi } from '#lib/api/portfolio-api.js';
 	import { loadPortfolioState, type PortfolioState } from '#lib/logic/portfolio-state.js';
 	import PortfolioApp from '#lib/components/portfolio-app.svelte';
@@ -32,6 +32,7 @@
 	let profiles = $state<Profile[]>([]), profilesKnown = $state(false), profileBusy = $state(false);
 	let portfolioGeneration = 0;
 	let client: ApiClient | undefined;
+	let desktopBridge: unknown;
 	async function findStocks(query: string) {
 		if (!client) throw new Error('Сессия недоступна.');
 		return searchLiveStocks(portfolioApi(client).stocks, query);
@@ -145,15 +146,16 @@
 	async function downloadSnapshot() {
 		if (!client) throw new Error('Сессия недоступна.');
 		const data = await portfolioApi(client).snapshot();
+		if (desktopBuild) { await saveDesktopBackup(desktopBridge, data); return; }
 		const url = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
 		try { const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'snapshot.json'; anchor.click(); }
 		finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
 	}
-	async function installSnapshot(snapshot: unknown) {
+	async function installSnapshot(snapshot: string) {
 		if (!client || profileBusy) throw new Error('Портфель недоступен.');
 		profileBusy = true;
 		try {
-			await portfolioApi(client).installSnapshot(snapshot);
+			await portfolioApi(client).installSnapshotText(snapshot);
 			await loadPortfolio();
 			return portfolioStatus !== 'error';
 		} finally { profileBusy = false; }
@@ -249,6 +251,7 @@
 			const bridge = (window as Window & { __stocksDesktop?: unknown }).__stocksDesktop;
 			void createDesktopClient(window.location.origin, bridge).then(desktopClient => {
 				if (!active) return;
+				desktopBridge = bridge;
 				client = desktopClient;
 				authenticated();
 			}).catch(() => {

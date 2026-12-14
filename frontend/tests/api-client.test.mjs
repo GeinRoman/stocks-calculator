@@ -67,6 +67,26 @@ test('snapshot download uses authenticated raw JSON without changing large IDs',
 	assert.equal(await portfolioApi(client).snapshot(), raw);
 });
 
+test('snapshot restore preserves 64-bit IDs verbatim in web and desktop modes', async () => {
+	const raw = '{"version":1,"id":9007199254740993}', capability = 'ab'.repeat(32);
+	for (const mode of ['web', 'desktop']) {
+		const calls = [], storage = store();
+		storage.setItem(REFRESH_TOKEN_KEY, 'refresh');
+		const fetch = async (url, init) => {
+			calls.push([url, init]);
+			return url === '/reftoken' ? json(token()) : new Response(null, { status: 200 });
+		};
+		const client = new ApiClient(mode === 'desktop' ? { mode, capability, fetch } : { storage, fetch, now: () => 0 });
+		await portfolioApi(client).installSnapshotText(raw);
+		const [url, init] = calls.at(-1);
+		assert.equal(url, '/installsnapshot');
+		assert.equal(init.method, 'POST');
+		assert.equal(init.headers.get('Content-Type'), 'application/json');
+		assert.equal(init.body, raw);
+		assert.equal(init.headers.get('X-Desktop-Capability'), mode === 'desktop' ? capability : null);
+	}
+});
+
 test('login stores refresh token, uses bearer auth and accepts empty 200 responses', async () => {
 	const storage = store(), calls = [];
 	const client = new ApiClient({ storage, now: () => 0, fetch: async (url, init) => {

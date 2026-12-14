@@ -7,7 +7,7 @@ const profile = await readFile(new URL('../src/lib/components/tabs/live-profile.
 
 test('successful snapshot installation reloads the same portfolio state as startup', () => {
 	const install = page.slice(page.indexOf('async function installSnapshot'), page.indexOf('async function loadPortfolio'));
-	assert.match(install, /await portfolioApi\(client\)\.installSnapshot\(snapshot\);[\s\S]*await loadPortfolio\(\)/);
+	assert.match(install, /await portfolioApi\(client\)\.installSnapshotText\(snapshot\);[\s\S]*await loadPortfolio\(\)/);
 	assert.match(page, /loadPortfolioState\(portfolioApi\(client\)\)/);
 	assert.match(install, /portfolioStatus !== 'error'/);
 });

@@ -11,6 +11,7 @@ export function portfolioApi(client: ApiClient) {
 		getAll: (signal?: AbortSignal) => get<DTO.AllInfo>('/getall', signal),
 		snapshot: () => client.requestText('/getsnapshot'),
 		installSnapshot: (snapshot: unknown) => write('/installsnapshot', 'POST', snapshot),
+		installSnapshotText: (snapshot: string) => client.requestRawJSON('/installsnapshot', snapshot),
 		currencyRate: (from: string, to: string, signal?: AbortSignal) => get<DTO.CurrencyRate>(`/currencyrate?${new URLSearchParams({ from, to })}`, signal),
 		profiles: {
 			list: () => get<DTO.Profile[]>('/getprofiles'),

@@ -8,7 +8,7 @@ const dataUrl = code => `data:text/javascript;base64,${Buffer.from(code).toStrin
 const clientSource = await readFile(new URL('../src/lib/api/client.ts', import.meta.url), 'utf8');
 const startupSource = await readFile(new URL('../src/lib/api/desktop-startup.ts', import.meta.url), 'utf8');
 const startup = compile(startupSource).replace('./client.js', dataUrl(compile(clientSource)));
-const { desktopCapability, createDesktopClient } = await import(dataUrl(startup));
+const { desktopCapability, createDesktopClient, saveDesktopBackup } = await import(dataUrl(startup));
 
 test('desktop startup obtains capability through the native bridge and uses it only in request headers', async () => {
 	const capability = 'ab'.repeat(32), calls = [];
@@ -43,10 +43,24 @@ test('desktop startup fails closed on a missing, failing or invalid bridge', asy
 	}
 });
 
+test('desktop backup passes raw snapshot to the native save dialog and handles cancellation', async () => {
+	const raw = '{"id":9007199254740993}';
+	for (const result of ['saved', 'cancelled']) {
+		const calls = [];
+		const bridge = { async saveBackup(filename, contents) { calls.push([filename, contents]); return result; } };
+		assert.equal(await saveDesktopBackup(bridge, raw), result);
+		assert.deepEqual(calls, [['snapshot.json', raw]]);
+	}
+	await assert.rejects(saveDesktopBackup({}, raw), /unavailable/);
+	await assert.rejects(saveDesktopBackup({ saveBackup: async () => 'unexpected' }, raw), /Invalid/);
+	await assert.rejects(saveDesktopBackup({ saveBackup: async () => { throw new Error('disk error'); } }, raw), /disk error/);
+});
+
 test('desktop and web startup remain explicitly separated and desktop hides account controls', async () => {
 	const page = await readFile(new URL('../src/routes/+page.svelte', import.meta.url), 'utf8');
 	const portfolio = await readFile(new URL('../src/lib/components/portfolio-app.svelte', import.meta.url), 'utf8');
-	const desktopBranch = page.slice(page.indexOf('if (desktopBuild) {'), page.indexOf('\n\t\ttry {', page.indexOf('if (desktopBuild) {')));
+	const start = page.indexOf('if (desktopBuild) {', page.indexOf('onMount(() =>'));
+	const desktopBranch = page.slice(start, page.indexOf('\n\t\ttry {', start));
 	assert.match(page, /import\.meta\.env\.VITE_DESKTOP === '1'/);
 	assert.match(desktopBranch, /createDesktopClient/);
 	assert.match(desktopBranch, /authenticated\(\)/);
