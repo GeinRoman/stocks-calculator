@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import LoginPage from '#lib/components/login-page.svelte';
 	import { ApiClient, HttpError, REFRESH_TOKEN_KEY } from '#lib/api/client.js';
+	import { createDesktopClient } from '#lib/api/desktop-startup.js';
 	import { portfolioApi } from '#lib/api/portfolio-api.js';
 	import { loadPortfolioState, type PortfolioState } from '#lib/logic/portfolio-state.js';
 	import PortfolioApp from '#lib/components/portfolio-app.svelte';
@@ -23,7 +24,8 @@
 	import { requestLiveRebalance, applyLiveRebalance, type LiveTrade } from '#lib/logic/live-rebalance.js';
 	import { stockView } from '#lib/api/stock-view.js';
 
-	let authState = $state<'checking' | 'login' | 'authenticated'>('checking');
+	const desktopBuild = import.meta.env.VITE_DESKTOP === '1';
+	let authState = $state<'checking' | 'login' | 'authenticated' | 'desktop-error'>('checking');
 	let busy = $state(false), startupError = $state('');
 	let portfolio = $state<PortfolioState | null>(null);
 	let portfolioStatus = $state<'loading' | 'ready' | 'no-profile' | 'error'>('loading');
@@ -243,6 +245,17 @@
 
 	onMount(() => {
 		let active = true;
+		if (desktopBuild) {
+			const bridge = (window as Window & { __stocksDesktop?: unknown }).__stocksDesktop;
+			void createDesktopClient(window.location.origin, bridge).then(desktopClient => {
+				if (!active) return;
+				client = desktopClient;
+				authenticated();
+			}).catch(() => {
+				if (active) authState = 'desktop-error';
+			});
+			return () => { active = false; portfolioGeneration++; };
+		}
 		try {
 			const storage = window.localStorage;
 			client = new ApiClient({ baseUrl: '/api', storage, onSessionExpired: () => {
@@ -283,9 +296,11 @@
 </script>
 
 {#if authState === 'checking'}
-	<main class="flex min-h-svh items-center justify-center bg-background p-4"><p role="status" class="text-sm text-muted-foreground">Проверка сессии…</p></main>
+	<main class="flex min-h-svh items-center justify-center bg-background p-4"><p role="status" class="text-sm text-muted-foreground">{desktopBuild ? 'Запуск приложения…' : 'Проверка сессии…'}</p></main>
+{:else if authState === 'desktop-error'}
+	<main class="flex min-h-svh items-center justify-center bg-background p-4"><div role="alert" class="max-w-md space-y-4 text-center"><p class="text-sm text-destructive">Не удалось запустить локальное приложение. Закройте его и попробуйте снова.</p></div></main>
 {:else if authState === 'login'}
 	<LoginPage {busy} error={startupError} onauthenticate={authenticate} />
 {:else}
-	<PortfolioApp {portfolio} {portfolioStatus} {profiles} {profilesKnown} {profileBusy} onselect={selectProfile} oncreate={createProfile} ondelete={deleteProfile} onrename={renameProfile} onretry={loadPortfolio} onlogout={logout} onsaveweights={saveWeights} {loadHistory} {loadCoupons} {downloadSnapshot} {installSnapshot} {findStocks} {saveStocks} {findBonds} {saveBonds} {saveCrypto} {savePersonalAsset} {saveCreditCard} {requestRebalance} {recordRebalance} />
+	<PortfolioApp {portfolio} {portfolioStatus} {profiles} {profilesKnown} {profileBusy} onselect={selectProfile} oncreate={createProfile} ondelete={deleteProfile} onrename={renameProfile} onretry={loadPortfolio} onlogout={logout} showLogout={!desktopBuild} onsaveweights={saveWeights} {loadHistory} {loadCoupons} {downloadSnapshot} {installSnapshot} {findStocks} {saveStocks} {findBonds} {saveBonds} {saveCrypto} {savePersonalAsset} {saveCreditCard} {requestRebalance} {recordRebalance} />
 {/if}

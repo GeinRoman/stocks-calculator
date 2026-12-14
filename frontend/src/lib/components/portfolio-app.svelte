@@ -33,8 +33,8 @@
 	import { PersonalAssetSaveError, type PersonalAssetOperation } from '#lib/logic/live-personal-assets.js';
 	import type { CreditCardOperation } from '#lib/logic/live-credit-cards.js';
 	import type { LiveTrade } from '#lib/logic/live-rebalance.js';
-	let { onlogout, portfolio, portfolioStatus, profiles, profilesKnown, profileBusy, onselect, oncreate, ondelete, onrename, onretry, onsaveweights, loadHistory, loadCoupons, downloadSnapshot, installSnapshot, findStocks, saveStocks, findBonds, saveBonds, saveCrypto, savePersonalAsset, saveCreditCard, requestRebalance, recordRebalance }: {
-		onlogout: () => string | null; portfolio: PortfolioState | null;
+	let { onlogout, showLogout = true, portfolio, portfolioStatus, profiles, profilesKnown, profileBusy, onselect, oncreate, ondelete, onrename, onretry, onsaveweights, loadHistory, loadCoupons, downloadSnapshot, installSnapshot, findStocks, saveStocks, findBonds, saveBonds, saveCrypto, savePersonalAsset, saveCreditCard, requestRebalance, recordRebalance }: {
+		onlogout: () => string | null; showLogout?: boolean; portfolio: PortfolioState | null;
 		portfolioStatus: 'loading' | 'ready' | 'no-profile' | 'error'; profiles: Profile[]; profilesKnown: boolean; profileBusy: boolean;
 		onselect: (profile: Profile) => Promise<void>; oncreate: (name: string) => Promise<void>; ondelete: (profile: Profile) => Promise<void>; onretry: () => void;
 		onrename: (profile: Profile, name: string) => Promise<void>;
@@ -142,7 +142,7 @@
 
 {#snippet navigation()}
 			<div class="border-b border-sidebar-border px-4 py-6 sm:px-6">
-				<div class="flex items-center justify-between gap-1"><p class="min-w-0 flex-1 text-sm font-semibold tracking-tight text-sidebar-foreground sm:text-base">Портфель</p><Button variant="ghost" size="icon-sm" aria-label="Выйти" title="Выйти" disabled={!!weightsKind || stockEditing || bondEditing || cryptoEditing || personalBusy || cardBusy || rebalanceBusy} onclick={() => { mobileOpen = false; logoutError = ''; logoutOpen = true; }}><LogOutIcon aria-hidden="true" /></Button><Button bind:ref={navigationClose} variant="ghost" size="icon-sm" aria-label="Закрыть меню" aria-expanded="true" aria-controls="portfolio-navigation" title="Закрыть меню" onclick={closeNavigation}><PanelLeftCloseIcon aria-hidden="true" /></Button></div>
+				<div class="flex items-center justify-between gap-1"><p class="min-w-0 flex-1 text-sm font-semibold tracking-tight text-sidebar-foreground sm:text-base">Портфель</p>{#if showLogout}<Button variant="ghost" size="icon-sm" aria-label="Выйти" title="Выйти" disabled={!!weightsKind || stockEditing || bondEditing || cryptoEditing || personalBusy || cardBusy || rebalanceBusy} onclick={() => { mobileOpen = false; logoutError = ''; logoutOpen = true; }}><LogOutIcon aria-hidden="true" /></Button>{/if}<Button bind:ref={navigationClose} variant="ghost" size="icon-sm" aria-label="Закрыть меню" aria-expanded="true" aria-controls="portfolio-navigation" title="Закрыть меню" onclick={closeNavigation}><PanelLeftCloseIcon aria-hidden="true" /></Button></div>
 				<p class="mt-1 break-words text-xs text-muted-foreground">{selectedProfile?.name ?? ''}</p>
 			</div>
 			<Tabs.List aria-label="Разделы портфеля" variant="line" class="flex w-full flex-col items-stretch gap-0 p-0 pt-4" onclick={(event) => { const target = event.target as HTMLElement; const trigger = target.closest('[data-slot="tabs-trigger"]'); if (narrow && trigger?.getAttribute('data-value') === activeTab && !trigger.hasAttribute('disabled')) queueMicrotask(() => mobileOpen = false); }}>
@@ -214,9 +214,9 @@
 
 {#if weightsKind && portfolio && snapshots}<GroupWeightsDialog groups={weightsKind === 'stock' ? portfolio.stocks.groups : weightsKind === 'bond' ? portfolio.bonds.groups : snapshots.crypto.groups.map(group => ({ id: group.id, name: group.name, targetPercent: group.weight }))} saving={weightsSaving} onsave={saveWeights} onclose={() => { if (!weightsSaving) weightsKind = null; }} />{/if}
 
-<AlertDialog.Root bind:open={logoutOpen}>
+{#if showLogout}<AlertDialog.Root bind:open={logoutOpen}>
 	<AlertDialog.Content><AlertDialog.Header><AlertDialog.Title>Выйти из приложения?</AlertDialog.Title><AlertDialog.Description>После выхода потребуется снова войти.</AlertDialog.Description></AlertDialog.Header>
 		{#if logoutError}<p role="alert" class="text-sm text-destructive">{logoutError}</p>{/if}
 		<AlertDialog.Footer><AlertDialog.Cancel>Отмена</AlertDialog.Cancel><Button variant="destructive" onclick={() => { logoutError = onlogout() ?? ''; if (!logoutError) logoutOpen = false; }}>Выйти</Button></AlertDialog.Footer>
 	</AlertDialog.Content>
-</AlertDialog.Root>
+</AlertDialog.Root>{/if}
