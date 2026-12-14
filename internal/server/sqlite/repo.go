@@ -1,6 +1,12 @@
 package sqlite
 
-import "database/sql"
+import (
+	"database/sql"
+
+	"stocks_calculator/internal/server/app"
+)
+
+var _ app.Repository = (*repo)(nil)
 
 type repo struct{ db *sql.DB }
 
