@@ -156,6 +156,7 @@
 		profileBusy = true;
 		try {
 			await portfolioApi(client).installSnapshotText(snapshot);
+			profiles = []; profilesKnown = false;
 			await loadPortfolio();
 			return portfolioStatus !== 'error';
 		} finally { profileBusy = false; }

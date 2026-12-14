@@ -15,8 +15,18 @@ test('successful snapshot installation reloads the same portfolio state as start
 test('profile controls validate rename and require confirmation before installing a snapshot', () => {
 	assert.match(profile, /trimmed === selected\.name/);
 	assert.match(profile, /await onrename\(selected, trimmed\)/);
-	assert.match(profile, /32 \* 1024 \* 1024/);
+	assert.match(profile, /readSnapshotFile\(file\)/);
 	assert.match(profile, /Все текущие профили, их данные и история операций будут заменены/);
 	assert.match(profile, /onclick=\{restoreSnapshot\}/);
 	assert.match(profile, /Копия применена, но данные не удалось обновить/);
+});
+
+test('uncertain restore results block retries until reload and invalid files report no replacement', () => {
+	assert.match(profile, /cause\.status === 400 \|\| cause\.status === 413/);
+	assert.match(profile, /данные не изменены/);
+	assert.match(profile, /restoreBlocked = true/);
+	assert.match(profile, /if \(!snapshot \|\| busy \|\| restoreBlocked\) return/);
+	assert.match(profile, /disabled=\{busy \|\| reading \|\| snapshot !== null \|\| restoreBlocked\}/);
+	assert.match(profile, /window\.location\.reload\(\)/);
+	assert.match(page, /profiles = \[\]; profilesKnown = false;\s*await loadPortfolio\(\)/);
 });
