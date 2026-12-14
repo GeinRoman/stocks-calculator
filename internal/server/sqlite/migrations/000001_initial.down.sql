@@ -1,0 +1,16 @@
+DROP TABLE credit_cards;
+DROP TABLE insurances;
+DROP TABLE deposits;
+DROP TABLE insurance_transactions;
+DROP TABLE deposit_transactions;
+DROP TABLE crypto_transactions;
+DROP TABLE crypto_assets;
+DROP TABLE crypto_groups;
+DROP TABLE transactions;
+DROP TABLE bonds;
+DROP TABLE bond_groups;
+DROP TABLE stocks;
+DROP TABLE groups;
+DROP TABLE refresh_tokens;
+DROP TABLE profiles;
+DROP TABLE users;
