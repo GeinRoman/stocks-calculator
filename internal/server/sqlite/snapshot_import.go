@@ -4,12 +4,24 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"math/big"
+	"regexp"
 	"sort"
 
 	"modernc.org/sqlite"
 	"stocks_calculator/internal/model"
 	"stocks_calculator/internal/server/servererrors"
 )
+
+var decimalAmount = regexp.MustCompile(`^[+]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?$`)
+
+func validSnapshotAmount(amount string) bool {
+	if !decimalAmount.MatchString(amount) {
+		return false
+	}
+	value, ok := new(big.Rat).SetString(amount)
+	return ok && value.Sign() > 0
+}
 
 func (r *repo) InstallSnapshot(ctx context.Context, user int, snapshot model.Snapshot) error {
 	tx, err := r.db.BeginTx(ctx, nil)
@@ -94,6 +106,9 @@ func installSnapshotProfile(ctx context.Context, tx *sql.Tx, user int, p model.S
 			return err
 		}
 		for _, a := range g.Assets {
+			if !validSnapshotAmount(a.Amount) {
+				return servererrors.ErrInvalidSnapshot
+			}
 			if seenAssets[a.ID] {
 				return servererrors.ErrInvalidSnapshot
 			}
@@ -121,6 +136,9 @@ func installSnapshotProfile(ctx context.Context, tx *sql.Tx, user int, p model.S
 	sort.Slice(p.CryptoTransactions, func(i, j int) bool { return p.CryptoTransactions[i].ID < p.CryptoTransactions[j].ID })
 	previous = 0
 	for _, t := range p.CryptoTransactions {
+		if !validSnapshotAmount(t.Amount) {
+			return servererrors.ErrInvalidSnapshot
+		}
 		if t.ID <= previous {
 			return servererrors.ErrInvalidSnapshot
 		}

@@ -40,6 +40,15 @@ func TestSnapshotReplaceAndRollback(t *testing.T) {
 	after, err := r.GetSnapshot(ctx, u)
 	require.NoError(t, err)
 	require.Equal(t, restored, after)
+	invalid := restored
+	invalid.Profiles = append([]model.SnapshotProfile(nil), restored.Profiles...)
+	invalid.Profiles[0].CryptoGroups = append([]model.SnapshotCryptoGroup(nil), restored.Profiles[0].CryptoGroups...)
+	invalid.Profiles[0].CryptoGroups[0].Assets = append([]model.SnapshotCryptoAsset(nil), restored.Profiles[0].CryptoGroups[0].Assets...)
+	invalid.Profiles[0].CryptoGroups[0].Assets[0].Amount = "1/2"
+	require.ErrorIs(t, r.InstallSnapshot(ctx, u, invalid), servererrors.ErrInvalidSnapshot)
+	after, err = r.GetSnapshot(ctx, u)
+	require.NoError(t, err)
+	require.Equal(t, restored, after)
 	profiles, err := r.GetProfiles(ctx, other)
 	require.NoError(t, err)
 	require.Equal(t, []model.Profile{{Name: "keep", Default: true}}, profiles)
