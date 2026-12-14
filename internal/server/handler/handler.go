@@ -92,90 +92,96 @@ type (
 
 func NewHttpServer(app App, tm TokenManager, port int) *http.Server {
 	h := handler{app: app, tm: tm}
-	mux := http.NewServeMux()
 	server := &http.Server{
 		Addr:    fmt.Sprintf(":%d", port),
-		Handler: mux,
+		Handler: newRoutes(&h, h.accessTokenValidation, true),
 
 		ReadTimeout:       5 * time.Second,
 		ReadHeaderTimeout: 2 * time.Second,
 		WriteTimeout:      40 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
+	return server
+}
 
-	//unauthorized endpoints
-	mux.HandleFunc("POST /login", h.login)
-	mux.HandleFunc("POST /createuser", h.createUser)
-	mux.HandleFunc("POST /reftoken", h.refreshToken)
+func newRoutes(h *handler, authorize func(http.HandlerFunc) http.HandlerFunc, accounts bool) http.Handler {
+	mux := http.NewServeMux()
+	if accounts {
+		mux.HandleFunc("POST /login", h.login)
+		mux.HandleFunc("POST /createuser", h.createUser)
+		mux.HandleFunc("POST /reftoken", h.refreshToken)
+	}
 
 	//authorized endpoints
-	mux.HandleFunc("GET /test", h.accessTokenValidation(h.test))
-	mux.HandleFunc("GET /getall", h.accessTokenValidation(h.getAll))
-	mux.HandleFunc("GET /getsnapshot", h.accessTokenValidation(h.getSnapshot))
-	mux.HandleFunc("POST /installsnapshot", h.accessTokenValidation(h.installSnapshot))
-	mux.HandleFunc("GET /getdeposittransactions", h.accessTokenValidation(h.getDepositTransactions))
-	mux.HandleFunc("GET /getinsurancetransactions", h.accessTokenValidation(h.getInsuranceTransactions))
-	mux.HandleFunc("GET /getcryptotransactions", h.accessTokenValidation(h.getCryptoTransactions))
-	mux.HandleFunc("GET /getstocktransactions", h.accessTokenValidation(h.getStockTransactions))
-	mux.HandleFunc("GET /getbondtransactions", h.accessTokenValidation(h.getBondTransactions))
-	mux.HandleFunc("DELETE /removeprofile", h.accessTokenValidation(h.removeProfile))
-	mux.HandleFunc("POST /createprofile", h.accessTokenValidation(h.createProfile))
-	mux.HandleFunc("GET /getprofiles", h.accessTokenValidation(h.getProfiles))
-	mux.HandleFunc("PATCH /setdefaultprofile", h.accessTokenValidation(h.setDefaultProfile))
-	mux.HandleFunc("PATCH /renameprofile", h.accessTokenValidation(h.renameProfile))
+	mux.HandleFunc("GET /test", authorize(h.test))
+	mux.HandleFunc("GET /getall", authorize(h.getAll))
+	mux.HandleFunc("GET /getsnapshot", authorize(h.getSnapshot))
+	mux.HandleFunc("POST /installsnapshot", authorize(h.installSnapshot))
+	mux.HandleFunc("GET /getdeposittransactions", authorize(h.getDepositTransactions))
+	mux.HandleFunc("GET /getinsurancetransactions", authorize(h.getInsuranceTransactions))
+	mux.HandleFunc("GET /getcryptotransactions", authorize(h.getCryptoTransactions))
+	mux.HandleFunc("GET /getstocktransactions", authorize(h.getStockTransactions))
+	mux.HandleFunc("GET /getbondtransactions", authorize(h.getBondTransactions))
+	mux.HandleFunc("DELETE /removeprofile", authorize(h.removeProfile))
+	mux.HandleFunc("POST /createprofile", authorize(h.createProfile))
+	mux.HandleFunc("GET /getprofiles", authorize(h.getProfiles))
+	mux.HandleFunc("PATCH /setdefaultprofile", authorize(h.setDefaultProfile))
+	mux.HandleFunc("PATCH /renameprofile", authorize(h.renameProfile))
 
-	mux.HandleFunc("GET /getgroups", h.accessTokenValidation(h.getGroups))
-	mux.HandleFunc("POST /addgroups", h.accessTokenValidation(h.addGroups))
-	mux.HandleFunc("DELETE /removegroups", h.accessTokenValidation(h.removeGroups))
-	mux.HandleFunc("PATCH /renamegroup", h.accessTokenValidation(h.renameGroup))
-	mux.HandleFunc("PATCH /updateweights", h.accessTokenValidation(h.updateWeights))
+	mux.HandleFunc("GET /getgroups", authorize(h.getGroups))
+	mux.HandleFunc("POST /addgroups", authorize(h.addGroups))
+	mux.HandleFunc("DELETE /removegroups", authorize(h.removeGroups))
+	mux.HandleFunc("PATCH /renamegroup", authorize(h.renameGroup))
+	mux.HandleFunc("PATCH /updateweights", authorize(h.updateWeights))
 
-	mux.HandleFunc("POST /addstocks", h.accessTokenValidation(h.addStocks))
-	mux.HandleFunc("DELETE /removestocks", h.accessTokenValidation(h.removeStocks))
-	mux.HandleFunc("GET /getstocks", h.accessTokenValidation(h.getStocks))
-	mux.HandleFunc("POST /findstocks", h.accessTokenValidation(h.findStocks))
+	mux.HandleFunc("POST /addstocks", authorize(h.addStocks))
+	mux.HandleFunc("DELETE /removestocks", authorize(h.removeStocks))
+	mux.HandleFunc("GET /getstocks", authorize(h.getStocks))
+	mux.HandleFunc("POST /findstocks", authorize(h.findStocks))
 
-	mux.HandleFunc("GET /getbondgroups", h.accessTokenValidation(h.getBondGroups))
-	mux.HandleFunc("POST /addbondgroups", h.accessTokenValidation(h.addBondGroups))
-	mux.HandleFunc("DELETE /removebondgroups", h.accessTokenValidation(h.removeBondGroups))
-	mux.HandleFunc("PATCH /renamebondgroup", h.accessTokenValidation(h.renameBondGroup))
-	mux.HandleFunc("PATCH /updatebondweights", h.accessTokenValidation(h.updateBondWeights))
+	mux.HandleFunc("GET /getbondgroups", authorize(h.getBondGroups))
+	mux.HandleFunc("POST /addbondgroups", authorize(h.addBondGroups))
+	mux.HandleFunc("DELETE /removebondgroups", authorize(h.removeBondGroups))
+	mux.HandleFunc("PATCH /renamebondgroup", authorize(h.renameBondGroup))
+	mux.HandleFunc("PATCH /updatebondweights", authorize(h.updateBondWeights))
 
-	mux.HandleFunc("POST /addbonds", h.accessTokenValidation(h.addBonds))
-	mux.HandleFunc("DELETE /removebonds", h.accessTokenValidation(h.removeBonds))
-	mux.HandleFunc("GET /getbonds", h.accessTokenValidation(h.getBonds))
-	mux.HandleFunc("POST /findbonds", h.accessTokenValidation(h.findBonds))
-	mux.HandleFunc("GET /bondcoupons", h.accessTokenValidation(h.getBondCoupons))
-	mux.HandleFunc("GET /currencyrate", h.accessTokenValidation(h.getCurrencyRate))
+	mux.HandleFunc("POST /addbonds", authorize(h.addBonds))
+	mux.HandleFunc("DELETE /removebonds", authorize(h.removeBonds))
+	mux.HandleFunc("GET /getbonds", authorize(h.getBonds))
+	mux.HandleFunc("POST /findbonds", authorize(h.findBonds))
+	mux.HandleFunc("GET /bondcoupons", authorize(h.getBondCoupons))
+	mux.HandleFunc("GET /currencyrate", authorize(h.getCurrencyRate))
 
-	mux.HandleFunc("GET /getcryptogroups", h.accessTokenValidation(h.getCryptoGroups))
-	mux.HandleFunc("GET /getcryptoassets", h.accessTokenValidation(h.getCryptoAssets))
-	mux.HandleFunc("POST /addcryptogroups", h.accessTokenValidation(h.addCryptoGroups))
-	mux.HandleFunc("DELETE /removecryptogroups", h.accessTokenValidation(h.removeCryptoGroups))
-	mux.HandleFunc("PATCH /renamecryptogroup", h.accessTokenValidation(h.renameCryptoGroup))
-	mux.HandleFunc("PATCH /updatecryptoasset", h.accessTokenValidation(h.updateCryptoAsset))
-	mux.HandleFunc("PATCH /updatecryptoweights", h.accessTokenValidation(h.updateCryptoWeights))
-	mux.HandleFunc("POST /buycrypto", h.accessTokenValidation(h.buyCrypto))
-	mux.HandleFunc("DELETE /sellcrypto", h.accessTokenValidation(h.sellCrypto))
+	mux.HandleFunc("GET /getcryptogroups", authorize(h.getCryptoGroups))
+	mux.HandleFunc("GET /getcryptoassets", authorize(h.getCryptoAssets))
+	mux.HandleFunc("POST /addcryptogroups", authorize(h.addCryptoGroups))
+	mux.HandleFunc("DELETE /removecryptogroups", authorize(h.removeCryptoGroups))
+	mux.HandleFunc("PATCH /renamecryptogroup", authorize(h.renameCryptoGroup))
+	mux.HandleFunc("PATCH /updatecryptoasset", authorize(h.updateCryptoAsset))
+	mux.HandleFunc("PATCH /updatecryptoweights", authorize(h.updateCryptoWeights))
+	mux.HandleFunc("POST /buycrypto", authorize(h.buyCrypto))
+	mux.HandleFunc("DELETE /sellcrypto", authorize(h.sellCrypto))
 
-	mux.HandleFunc("GET /getpersonalassets", h.accessTokenValidation(h.getPersonalAssets))
-	mux.HandleFunc("POST /adddeposit", h.accessTokenValidation(h.addDeposit))
-	mux.HandleFunc("PATCH /updatedeposit", h.accessTokenValidation(h.updateDeposit))
-	mux.HandleFunc("DELETE /removedeposit", h.accessTokenValidation(h.removeDeposit))
-	mux.HandleFunc("POST /closedeposit", h.accessTokenValidation(h.closeDeposit))
-	mux.HandleFunc("POST /addinsurance", h.accessTokenValidation(h.addInsurance))
-	mux.HandleFunc("PATCH /updateinsurance", h.accessTokenValidation(h.updateInsurance))
-	mux.HandleFunc("DELETE /removeinsurance", h.accessTokenValidation(h.removeInsurance))
-	mux.HandleFunc("POST /closeinsurance", h.accessTokenValidation(h.closeInsurance))
-	mux.HandleFunc("POST /addcreditcard", h.accessTokenValidation(h.addCreditCard))
-	mux.HandleFunc("PATCH /updatecreditcard", h.accessTokenValidation(h.updateCreditCard))
-	mux.HandleFunc("DELETE /removecreditcard", h.accessTokenValidation(h.removeCreditCard))
+	mux.HandleFunc("GET /getpersonalassets", authorize(h.getPersonalAssets))
+	mux.HandleFunc("POST /adddeposit", authorize(h.addDeposit))
+	mux.HandleFunc("PATCH /updatedeposit", authorize(h.updateDeposit))
+	mux.HandleFunc("DELETE /removedeposit", authorize(h.removeDeposit))
+	mux.HandleFunc("POST /closedeposit", authorize(h.closeDeposit))
+	mux.HandleFunc("POST /addinsurance", authorize(h.addInsurance))
+	mux.HandleFunc("PATCH /updateinsurance", authorize(h.updateInsurance))
+	mux.HandleFunc("DELETE /removeinsurance", authorize(h.removeInsurance))
+	mux.HandleFunc("POST /closeinsurance", authorize(h.closeInsurance))
+	mux.HandleFunc("POST /addcreditcard", authorize(h.addCreditCard))
+	mux.HandleFunc("PATCH /updatecreditcard", authorize(h.updateCreditCard))
+	mux.HandleFunc("DELETE /removecreditcard", authorize(h.removeCreditCard))
 
-	mux.HandleFunc("GET /rebalance", h.accessTokenValidation(h.rebalance))
-	mux.HandleFunc("GET /rebalancebonds", h.accessTokenValidation(h.rebalanceBonds))
+	mux.HandleFunc("GET /rebalance", authorize(h.rebalance))
+	mux.HandleFunc("GET /rebalancebonds", authorize(h.rebalanceBonds))
 
-	registerSwagger(mux)
-	return server
+	if accounts {
+		registerSwagger(mux)
+	}
+	return mux
 }
 
 // @Summary      Test

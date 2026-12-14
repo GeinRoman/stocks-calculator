@@ -31,6 +31,16 @@ func TestNewHTTPServerUsesInjectedDependenciesAndRequiresJWT(t *testing.T) {
 	response := httptest.NewRecorder()
 	server.Handler.ServeHTTP(response, request)
 	require.Equal(t, http.StatusUnauthorized, response.Code)
+	request = httptest.NewRequest(http.MethodGet, "/getprofiles", nil)
+	request.Header.Set("Authorization", "Bearer invalid")
+	response = httptest.NewRecorder()
+	server.Handler.ServeHTTP(response, request)
+	require.Equal(t, http.StatusUnauthorized, response.Code)
+
+	request = httptest.NewRequest(http.MethodPost, "/createuser", nil)
+	response = httptest.NewRecorder()
+	server.Handler.ServeHTTP(response, request)
+	require.Equal(t, http.StatusBadRequest, response.Code)
 
 	token, err := tokens.GenerateJWT(id)
 	require.NoError(t, err)
