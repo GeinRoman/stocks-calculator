@@ -151,6 +151,35 @@ func TestDesktopServerRequiresStore(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestDesktopServerShutdownWaitsForActiveRequests(t *testing.T) {
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	require.NoError(t, err)
+	started, release := make(chan struct{}), make(chan struct{})
+	s := &DesktopServer{listener: listener, server: &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		close(started)
+		<-release
+		w.WriteHeader(http.StatusOK)
+	})}}
+	served := make(chan error, 1)
+	go func() { served <- s.Serve() }()
+	requestDone := make(chan error, 1)
+	go func() {
+		resp, err := http.Get(s.URL())
+		if err == nil {
+			_ = resp.Body.Close()
+		}
+		requestDone <- err
+	}()
+	<-started
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	require.ErrorIs(t, s.Shutdown(ctx), context.Canceled)
+	close(release)
+	require.NoError(t, <-requestDone)
+	require.NoError(t, <-served)
+	require.NoError(t, s.Close())
+}
+
 func TestWebServerDoesNotAcceptDesktopCapability(t *testing.T) {
 	web := NewHTTPServer(nil, nil, nil, 0)
 	req, err := http.NewRequest(http.MethodGet, "http://example.test/getprofiles", nil)
