@@ -43,15 +43,26 @@ func Run() error {
 		[]byte(config.JwtKey),
 		time.Minute*time.Duration(config.JwtExpirationTimeMin),
 	)
-	repo := repo.New(db)
-	app := app.New(repo, tokenManager, moex)
-	server := handler.NewHttpServer(app, tokenManager, config.Port)
+	server := NewHTTPServer(repo.New(db), tokenManager, moex, config.Port)
 
 	log.Printf("Server listening on :%d\n", config.Port)
 	err = runServer(server)
 	log.Print("\nExecution stopped")
 
 	return err
+}
+
+// TokenManager provides the token operations needed by the application and HTTP layer.
+type TokenManager interface {
+	app.TokenManager
+	handler.TokenManager
+}
+
+// NewHTTPServer constructs the authenticated HTTP server without opening a database
+// or starting a listener. The caller owns the injected dependencies and lifecycle.
+func NewHTTPServer(repository app.Repository, tokens TokenManager, market app.MoexApi, port int) *http.Server {
+	application := app.New(repository, tokens, market)
+	return handler.NewHttpServer(application, tokens, port)
 }
 
 func runServer(server *http.Server) error {
