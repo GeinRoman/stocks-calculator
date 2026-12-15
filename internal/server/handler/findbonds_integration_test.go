@@ -38,7 +38,11 @@ func TestFindBondsMOEXIntegration(t *testing.T) {
 	if os.Getenv("MOEX_INTEGRATION") != "1" {
 		t.Skip("set MOEX_INTEGRATION=1 to query the live MOEX API")
 	}
-	application := app.New(findBondsIntegrationRepo{}, nil, moex.New(10))
+	market, err := moex.New(10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	application := app.New(findBondsIntegrationRepo{}, nil, market)
 	server := httptest.NewServer(NewHttpServer(findBondsIntegrationApp{application: application}, bondTestTokens{}, 0).Handler)
 	defer server.Close()
 	client := &http.Client{Timeout: 45 * time.Second}

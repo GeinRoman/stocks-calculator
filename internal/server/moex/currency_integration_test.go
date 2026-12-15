@@ -11,7 +11,10 @@ func TestCurrencyReferenceBondsIntegration(t *testing.T) {
 	if os.Getenv("MOEX_INTEGRATION") != "1" {
 		t.Skip("set MOEX_INTEGRATION=1 to query the live MOEX API")
 	}
-	client := New(4)
+	client, err := New(4)
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	cases := []struct{ code, face string }{

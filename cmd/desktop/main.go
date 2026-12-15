@@ -32,7 +32,11 @@ func run() (result error) {
 		return err
 	}
 	defer func() { result = errors.Join(result, store.Close()) }()
-	service, err := server.NewDesktopServer(store, moex.New(100))
+	market, err := moex.New(100)
+	if err != nil {
+		return fmt.Errorf("initialize MOEX client: %w", err)
+	}
+	service, err := server.NewDesktopServer(store, market)
 	if err != nil {
 		return err
 	}

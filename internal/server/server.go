@@ -38,12 +38,15 @@ func Run() error {
 	defer db.Close()
 	log.Println("Database connected")
 
-	moex := moex.New(config.MaxConnections)
+	market, err := moex.New(config.MaxConnections)
+	if err != nil {
+		return fmt.Errorf("initialize MOEX client: %w", err)
+	}
 	tokenManager := tokenmanager.New(
 		[]byte(config.JwtKey),
 		time.Minute*time.Duration(config.JwtExpirationTimeMin),
 	)
-	server := NewHTTPServer(repo.New(db), tokenManager, moex, config.Port)
+	server := NewHTTPServer(repo.New(db), tokenManager, market, config.Port)
 
 	log.Printf("Server listening on :%d\n", config.Port)
 	err = runServer(server)
