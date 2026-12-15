@@ -4,9 +4,11 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/hex"
 	"encoding/pem"
 	"math/big"
 	"net"
@@ -19,6 +21,16 @@ import (
 
 	"github.com/stretchr/testify/require"
 )
+
+func TestEmbeddedMOEXRootFingerprint(t *testing.T) {
+	data, err := embeddedAuthorities.ReadFile("certs/russian-trusted-root-ca.pem")
+	require.NoError(t, err)
+	block, rest := pem.Decode(data)
+	require.NotNil(t, block)
+	require.Empty(t, rest)
+	sum := sha256.Sum256(block.Bytes)
+	require.Equal(t, "d26d2d0231b7c39f92cc738512ba54103519e4405d68b5bd703e9788ca8ecf31", hex.EncodeToString(sum[:]))
+}
 
 func testAuthority(t *testing.T) (*x509.Certificate, *ecdsa.PrivateKey, []byte) {
 	t.Helper()
